@@ -36,3 +36,6 @@ src/test/
 ### Nginx ###
 nginx/logs/
 nginx/temp/
+
+### Node ###
+node_modules/
