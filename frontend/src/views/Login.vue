@@ -6,11 +6,11 @@
       </template>
       <el-form :model="form" :rules="rules" ref="formRef">
         <el-form-item prop="phone">
-          <el-input v-model="form.phone" placeholder="请输入手机号" prefix-icon="Phone" />
+          <el-input v-model="form.phone" placeholder="请输入手机号" :prefix-icon="PhoneIcon" />
         </el-form-item>
         <el-form-item prop="code">
           <div class="code-row">
-            <el-input v-model="form.code" placeholder="请输入验证码" prefix-icon="Message" />
+            <el-input v-model="form.code" placeholder="请输入验证码" :prefix-icon="MessageIcon" />
             <el-button :disabled="countdown > 0" @click="handleSendCode">
               {{ countdown > 0 ? `${countdown}s` : '发送验证码' }}
             </el-button>
@@ -27,11 +27,12 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '../stores/user'
 import { sendCode, login } from '../api'
+import { Phone as PhoneIcon, Message as MessageIcon } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -56,6 +57,10 @@ const rules = {
 }
 
 let timer = null
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+})
 
 function handleSendCode() {
   formRef.value.validateField('phone', (valid) => {
