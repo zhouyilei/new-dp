@@ -1,7 +1,8 @@
 <template>
   <div class="seckill-page">
     <NavBar />
-    <div class="main-content" v-if="voucher">
+    <div class="main-content" v-loading="loading">
+      <div v-if="voucher">
       <el-card class="seckill-card">
         <div class="seckill-header">
           <h1>{{ voucher.title }}</h1>
@@ -53,6 +54,7 @@
           <li>逾期未支付订单将自动取消</li>
         </ul>
       </el-card>
+      </div>
     </div>
   </div>
 </template>
@@ -68,6 +70,7 @@ const route = useRoute()
 const voucher = ref(null)
 const stock = ref(0)
 const ordering = ref(false)
+const loading = ref(true)
 const isStarted = ref(false)
 const isEnded = ref(false)
 const countdown = reactive({ hours: 0, minutes: 0, seconds: 0 })
@@ -81,9 +84,13 @@ function fetchVoucher() {
       stock.value = res.data.stock
       updateStatus()
       startCountdown()
+    } else {
+      ElMessage.error(res.errorMsg || '加载秒杀信息失败')
     }
   }).catch(() => {
     ElMessage.error('加载秒杀信息失败')
+  }).finally(() => {
+    loading.value = false
   })
 }
 
@@ -107,6 +114,10 @@ function startCountdown() {
     if (diff <= 0) {
       updateStatus()
       if (isEnded.value) {
+        clearInterval(timer)
+        return
+      }
+      if (isStarted.value) {
         clearInterval(timer)
         return
       }
