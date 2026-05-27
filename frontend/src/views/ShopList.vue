@@ -23,7 +23,7 @@
       <el-row :gutter="20">
         <el-col :span="6" v-for="shop in shops" :key="shop.id">
           <el-card :body-style="{ padding: '0px' }" @click="goToDetail(shop.id)" class="shop-card">
-            <img :src="shop.images.split(',')[0]" class="shop-image" />
+            <img :src="(shop.images || '').split(',')[0]" class="shop-image" />
             <div class="shop-info">
               <h3>{{ shop.name }}</h3>
               <p class="address">{{ shop.address }}</p>
@@ -48,6 +48,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import NavBar from '../components/NavBar.vue'
 import { getShopList, getShopTypeList } from '../api'
 
@@ -65,6 +66,7 @@ function fetchShops() {
     typeId: currentType.value,
     name: searchName.value,
     current: currentPage.value,
+    size: pageSize.value,
     x: 120.15,
     y: 30.28
   }
@@ -73,6 +75,8 @@ function fetchShops() {
       shops.value = res.data
       total.value = res.data.length
     }
+  }).catch(() => {
+    ElMessage.error('加载商铺列表失败')
   })
 }
 
@@ -81,6 +85,8 @@ function fetchShopTypes() {
     if (res.success) {
       shopTypes.value = res.data
     }
+  }).catch(() => {
+    ElMessage.error('加载商铺类型失败')
   })
 }
 
