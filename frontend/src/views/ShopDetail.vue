@@ -23,7 +23,7 @@
               人均消费：<span class="price-value">¥{{ shop.avgPrice }}</span>
             </p>
             <p class="score">
-              评分：<el-rate v-model="score" disabled show-score />
+              评分：<el-rate :model-value="score" disabled show-score />
             </p>
           </div>
         </div>
