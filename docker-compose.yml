@@ -3,7 +3,7 @@ version: '3.8'
 services:
   mysql:
     image: mysql:8.0
-    container_name: hmdp-mysql
+    container_name: newDP-mysql
     restart: always
     ports:
       - "3306:3306"
@@ -22,7 +22,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: hmdp-redis
+    container_name: newDP-redis
     restart: always
     ports:
       - "6379:6379"
@@ -37,7 +37,7 @@ services:
 
   kafka:
     image: apache/kafka:3.7.0
-    container_name: hmdp-kafka
+    container_name: newDP-kafka
     restart: always
     ports:
       - "9092:9092"
@@ -66,7 +66,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
-    container_name: hmdp-backend
+    container_name: newDP-backend
     restart: always
     ports:
       - "8081:8081"
@@ -90,7 +90,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
-    container_name: hmdp-frontend
+    container_name: newDP-frontend
     restart: always
     ports:
       - "3000:3000"
@@ -101,7 +101,7 @@ services:
 
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
-    container_name: hmdp-kafka-ui
+    container_name: newDP-kafka-ui
     restart: always
     ports:
       - "8083:8080"
