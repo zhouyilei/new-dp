@@ -8,15 +8,18 @@ const routes = [
   },
   {
     path: '/',
-    name: 'ShopList',
-    component: () => import('../views/ShopList.vue'),
-    meta: { requiresAuth: true }
+    name: 'ShopTypes',
+    component: () => import('../views/ShopList.vue')
+  },
+  {
+    path: '/shops/:id',
+    name: 'ShopListByType',
+    component: () => import('../views/ShopListByType.vue')
   },
   {
     path: '/shop/:id',
     name: 'ShopDetail',
-    component: () => import('../views/ShopDetail.vue'),
-    meta: { requiresAuth: true }
+    component: () => import('../views/ShopDetail.vue')
   },
   {
     path: '/seckill/:id',

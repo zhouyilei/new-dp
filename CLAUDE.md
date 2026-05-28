@@ -22,7 +22,7 @@ mvn spring-boot:run
 docker-compose up -d
 
 # 导入数据库
-# 执行 src/main/resources/db/hmdp.sql
+# 执行 src/main/resources/db/newdp.sql
 
 # 启动前端 Nginx（端口 8080）
 # nginx -c nginx/conf/nginx.conf
@@ -39,7 +39,7 @@ docker-compose up -d
 ### 分层结构
 - `controller/` — 5 个 REST 控制器（Shop, ShopType, User, Voucher, VoucherOrder）
 - `service/` + `service/impl/` — 业务逻辑，实现类继承 `ServiceImpl<Mapper, Entity>`
-- `mapper/` — MyBatis-Plus Mapper 接口，入口类 `@MapperScan("com.hmdp.mapper")`
+- `mapper/` — MyBatis-Plus Mapper 接口，入口类 `@MapperScan("com.newdp.mapper")`
 - `entity/` — 实体类，映射 MySQL 表
 - `dto/` — `Result`（统一响应）、`LoginFormDTO`、`UserDTO`
 - `config/` — MVC 拦截器、Kafka topic、Redisson 客户端、全局异常处理
@@ -62,13 +62,13 @@ docker-compose up -d
 ## Key Configuration
 
 - **应用端口**：8081（后端）、8083（Kafka-UI）
-- **数据库**：`localhost:3306/hmdp`，凭据通过 `MYSQL_USERNAME`/`MYSQL_PASSWORD` 环境变量配置
+- **数据库**：`localhost:3306/newdp`，凭据通过 `MYSQL_USERNAME`/`MYSQL_PASSWORD` 环境变量配置
 - **Redis**：`localhost:6379`，密码通过 `REDIS_PASSWORD` 环境变量配置
 - **Kafka**：`localhost:9092`，topic `seckill-order`（3 分区），消费者组 `seckill-order-group`
 
 ## Spring Boot 启用注解
 
-`HmDianPingApplication` 上的关键注解：
+`NewDPApplication` 上的关键注解：
 - `@EnableAspectJAutoProxy(exposeProxy = true)` — AOP + 允许 `AopContext.currentProxy()` 自调用
 - `@EnableScheduling` — 启用 `@Scheduled` 定时任务（对账补发）
 - `@EnableKafka` — Spring Boot 3.x 必须显式开启 `@KafkaListener`

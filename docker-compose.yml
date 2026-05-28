@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   mysql:
     image: mysql:8.0
@@ -12,13 +10,8 @@ services:
       MYSQL_DATABASE: newdp
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./src/main/resources/db/hmdp.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./src/main/resources/db/newdp.sql:/docker-entrypoint-initdb.d/init.sql
     command: --default-authentication-plugin=mysql_native_password --default-time-zone=+08:00
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
   redis:
     image: redis:7-alpine
@@ -29,11 +22,6 @@ services:
     command: redis-server --requirepass ${REDIS_PASSWORD:-123321}
     volumes:
       - redis-data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-123321}", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
   kafka:
     image: apache/kafka:3.7.0
@@ -56,35 +44,6 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
     volumes:
       - kafka-data:/tmp/kraft-combined-logs
-    healthcheck:
-      test: ["CMD-SHELL", "kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    container_name: newDP-backend
-    restart: always
-    ports:
-      - "8081:8081"
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/newdp?useSSL=false&serverTimezone=Asia/Shanghai&connectionTimeZone=Asia/Shanghai&allowPublicKeyRetrieval=true
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-1234}
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: 6379
-      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-123321}
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
 
   frontend:
     build:
@@ -95,9 +54,13 @@ services:
     ports:
       - "3000:3000"
     environment:
-      VITE_API_BASE_URL: http://localhost:8081
+      VITE_API_BASE_URL: http://host.docker.internal:8081
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      - backend
+      - mysql
+      - redis
+      - kafka
 
   kafka-ui:
     image: provectuslabs/kafka-ui:latest

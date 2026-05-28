@@ -64,7 +64,7 @@ import { ref, reactive, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import NavBar from '../components/NavBar.vue'
-import { getSeckillVoucher, seckillVoucher } from '../api'
+import { seckillVoucher } from '../api'
 
 const route = useRoute()
 const voucher = ref(null)
@@ -78,20 +78,26 @@ const countdown = reactive({ hours: 0, minutes: 0, seconds: 0 })
 let timer = null
 
 function fetchVoucher() {
-  getSeckillVoucher(route.params.id).then((res) => {
-    if (res.success) {
-      voucher.value = res.data
-      stock.value = res.data.stock
-      updateStatus()
-      startCountdown()
-    } else {
-      ElMessage.error(res.errorMsg || '加载秒杀信息失败')
+  // 从路由参数获取秒杀券信息
+  const query = route.query
+  if (query.title) {
+    voucher.value = {
+      id: route.params.id,
+      title: query.title,
+      subTitle: query.subTitle,
+      payValue: Number(query.payValue),
+      actualValue: Number(query.actualValue),
+      stock: Number(query.stock),
+      beginTime: query.beginTime,
+      endTime: query.endTime
     }
-  }).catch(() => {
-    ElMessage.error('加载秒杀信息失败')
-  }).finally(() => {
-    loading.value = false
-  })
+    stock.value = Number(query.stock)
+    updateStatus()
+    startCountdown()
+  } else {
+    ElMessage.error('秒杀券信息不存在')
+  }
+  loading.value = false
 }
 
 function updateStatus() {

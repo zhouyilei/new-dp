@@ -2,7 +2,9 @@ import request from './request'
 
 // User APIs
 export function sendCode(phone) {
-  return request.post('/user/code', { phone })
+  const params = new URLSearchParams()
+  params.append('phone', phone)
+  return request.post('/user/code', params)
 }
 
 export function login(data) {
@@ -15,7 +17,11 @@ export function getUserInfo() {
 
 // Shop APIs
 export function getShopList(params) {
-  return request.get('/shop/list', { params })
+  return request.get('/shop/of/type', { params })
+}
+
+export function searchShop(name, current) {
+  return request.get('/shop/of/name', { params: { name, current } })
 }
 
 export function getShopById(id) {

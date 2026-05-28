@@ -1,46 +1,20 @@
 <template>
-  <div class="shop-list-page">
+  <div class="shop-type-page">
     <NavBar />
     <div class="main-content">
-      <div class="search-bar">
-        <el-input v-model="searchName" placeholder="搜索商铺" clearable @keyup.enter="handleSearch">
-          <template #append>
-            <el-button @click="handleSearch">搜索</el-button>
-          </template>
-        </el-input>
-      </div>
-      <div class="shop-type-list">
-        <el-tag
-          v-for="type in shopTypes"
-          :key="type.id"
-          :type="currentType === type.id ? '' : 'info'"
-          @click="handleTypeChange(type.id)"
-          class="type-tag"
-        >
-          {{ type.name }}
-        </el-tag>
-      </div>
+      <h2 class="page-title">商户分类</h2>
       <el-row :gutter="20">
-        <el-col :span="6" v-for="shop in shops" :key="shop.id">
-          <el-card :body-style="{ padding: '0px' }" @click="goToDetail(shop.id)" class="shop-card">
-            <img :src="(shop.images || '').split(',')[0]" class="shop-image" />
-            <div class="shop-info">
-              <h3>{{ shop.name }}</h3>
-              <p class="address">{{ shop.address }}</p>
-              <p class="price">人均 ¥{{ shop.avgPrice }}</p>
+        <el-col :span="6" v-for="type in shopTypes" :key="type.id">
+          <el-card :body-style="{ padding: '0px' }" @click="goToShopList(type.id)" class="type-card">
+            <div class="type-icon-wrapper">
+              <img :src="type.icon" class="type-icon" @error="handleImageError" />
+            </div>
+            <div class="type-info">
+              <h3>{{ type.name }}</h3>
             </div>
           </el-card>
         </el-col>
       </el-row>
-      <div class="pagination">
-        <el-pagination
-          v-model:current-page="currentPage"
-          :page-size="pageSize"
-          :total="total"
-          layout="prev, pager, next"
-          @current-change="fetchShops"
-        />
-      </div>
     </div>
   </div>
 </template>
@@ -50,35 +24,10 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import NavBar from '../components/NavBar.vue'
-import { getShopList, getShopTypeList } from '../api'
+import { getShopTypeList } from '../api'
 
 const router = useRouter()
-const shops = ref([])
 const shopTypes = ref([])
-const currentType = ref(null)
-const searchName = ref('')
-const currentPage = ref(1)
-const pageSize = ref(12)
-const total = ref(0)
-
-function fetchShops() {
-  const params = {
-    typeId: currentType.value,
-    name: searchName.value,
-    current: currentPage.value,
-    size: pageSize.value,
-    x: 120.15,
-    y: 30.28
-  }
-  getShopList(params).then((res) => {
-    if (res.success) {
-      shops.value = res.data
-      total.value = res.data.length
-    }
-  }).catch(() => {
-    ElMessage.error('加载商铺列表失败')
-  })
-}
 
 function fetchShopTypes() {
   getShopTypeList().then((res) => {
@@ -90,29 +39,21 @@ function fetchShopTypes() {
   })
 }
 
-function handleSearch() {
-  currentPage.value = 1
-  fetchShops()
+function goToShopList(typeId) {
+  router.push(`/shops/${typeId}`)
 }
 
-function handleTypeChange(typeId) {
-  currentType.value = typeId === currentType.value ? null : typeId
-  currentPage.value = 1
-  fetchShops()
-}
-
-function goToDetail(id) {
-  router.push(`/shop/${id}`)
+function handleImageError(e) {
+  e.target.src = 'https://via.placeholder.com/150x150?text=No+Image'
 }
 
 onMounted(() => {
   fetchShopTypes()
-  fetchShops()
 })
 </script>
 
 <style scoped>
-.shop-list-page {
+.shop-type-page {
   min-height: 100vh;
   background: #f5f5f5;
 }
@@ -123,62 +64,46 @@ onMounted(() => {
   padding: 20px;
 }
 
-.search-bar {
-  margin-bottom: 20px;
+.page-title {
+  margin: 0 0 20px 0;
+  font-size: 24px;
+  color: #303133;
 }
 
-.shop-type-list {
-  margin-bottom: 20px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.type-tag {
-  cursor: pointer;
-}
-
-.shop-card {
+.type-card {
   margin-bottom: 20px;
   cursor: pointer;
   transition: transform 0.3s;
 }
 
-.shop-card:hover {
+.type-card:hover {
   transform: translateY(-5px);
 }
 
-.shop-image {
+.type-icon-wrapper {
   width: 100%;
-  height: 200px;
-  object-fit: cover;
-}
-
-.shop-info {
-  padding: 15px;
-}
-
-.shop-info h3 {
-  margin: 0 0 10px 0;
-  font-size: 16px;
-  color: #303133;
-}
-
-.shop-info .address {
-  color: #909399;
-  font-size: 14px;
-  margin: 5px 0;
-}
-
-.shop-info .price {
-  color: #f56c6c;
-  font-size: 14px;
-  margin: 5px 0 0 0;
-}
-
-.pagination {
+  height: 150px;
   display: flex;
+  align-items: center;
   justify-content: center;
-  margin-top: 20px;
+  background: #f5f7fa;
+  overflow: hidden;
+}
+
+.type-icon {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.type-info {
+  padding: 15px;
+  text-align: center;
+}
+
+.type-info h3 {
+  margin: 0;
+  font-size: 18px;
+  color: #303133;
 }
 </style>

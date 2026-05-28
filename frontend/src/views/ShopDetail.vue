@@ -43,9 +43,9 @@
             <span class="actual-value">抵扣¥{{ voucher.actualValue / 100 }}</span>
           </div>
           <el-button
-            v-if="voucher.type === 1"
+            v-if="voucher.type === 2"
             type="danger"
-            @click="goToSeckill(voucher.id)"
+            @click="goToSeckill(voucher)"
           >
             秒杀
           </el-button>
@@ -95,8 +95,19 @@ function fetchVouchers() {
   })
 }
 
-function goToSeckill(voucherId) {
-  router.push(`/seckill/${voucherId}`)
+function goToSeckill(voucher) {
+  router.push({
+    path: `/seckill/${voucher.id}`,
+    query: {
+      title: voucher.title,
+      subTitle: voucher.subTitle,
+      payValue: voucher.payValue,
+      actualValue: voucher.actualValue,
+      stock: voucher.stock,
+      beginTime: voucher.beginTime,
+      endTime: voucher.endTime
+    }
+  })
 }
 
 function handleBuy(voucherId) {

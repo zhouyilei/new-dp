@@ -22,7 +22,7 @@
 docker-compose up -d
 
 # 2. 导入数据库
-# 执行 src/main/resources/db/hmdp.sql
+# 执行 src/main/resources/db/newdp.sql
 
 # 3. 启动后端
 mvn spring-boot run
@@ -112,11 +112,11 @@ public Result seckillVoucher(@PathVariable("id") Long voucherId) { ... }
 ## 项目结构
 
 ```
-hm-dianping/
+newDP/
 ├── nginx/                    # 前端静态文件
 │   ├── conf/nginx.conf       #   nginx 配置
 │   └── html/                 #   页面
-├── src/main/java/com/hmdp/
+├── src/main/java/com/newdp/
 │   ├── config/               # 配置（Kafka、Redisson、MVC）
 │   ├── consumer/             # Kafka 消费者
 │   ├── controller/           # 接口层
@@ -125,7 +125,7 @@ hm-dianping/
 │   ├── service/              # 业务逻辑
 │   └── utils/                # 工具（缓存、锁、ID 生成）
 ├── src/main/resources/
-│   ├── db/hmdp.sql           # 数据库初始化
+│   ├── db/newdp.sql          # 数据库初始化
 │   ├── seckill.lua           # 秒杀 Lua 脚本
 │   ├── limiter.lua           # 限流 Lua 脚本
 │   ├── application.yml       # 应用配置

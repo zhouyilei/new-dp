@@ -2,7 +2,7 @@
   <div class="login-container">
     <el-card class="login-card">
       <template #header>
-        <h2>黑马点评</h2>
+        <h2>本地生活服务平台</h2>
       </template>
       <el-form :model="form" :rules="rules" ref="formRef">
         <el-form-item prop="phone">
