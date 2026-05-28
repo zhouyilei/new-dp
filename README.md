@@ -1,135 +1,118 @@
-# 黑马点评魔改版
+# 本地生活服务平台
 
-> 基于[黑马点评](https://www.bilibili.com/video/BV1cr4y1671t)教程项目进行深度改造，引入 Kafka 异步解耦、滑动窗口限流、容器化部署等生产级特性，将单体秒杀业务升级为 **Redis + Kafka 异步架构**。
+基于 Spring Boot 3.1.12 的本地生活服务系统，提供商铺展示、优惠券秒杀等功能。
 
 ## 技术栈
 
-| 组件          | 版本    |
-| ------------- | ------- |
-| Java          | 17      |
-| Spring Boot   | 3.1.12  |
-| MySQL         | 8.0     |
-| Redis         | 7       |
-| Kafka         | 3.7.0   |
-| Redisson      | 3.25.0  |
-| MyBatis-Plus  | 3.5.6   |
-| Nginx         | 1.18.0  |
+**后端**
+- Java 17 / Spring Boot 3.1.12 / MyBatis-Plus 3.5.6
+- MySQL 8.0 / Redis 7 / Kafka 3.7.0 (KRaft) / Redisson 3.25.0
+- Hutool 5.8.22 / Lombok 1.18.34
+
+**前端**
+- Vue 3 / Vite 5 / Element Plus / Axios / Pinia
+
+**基础设施**
+- Docker Compose 容器化部署
 
 ## 快速启动
 
+### 1. 启动中间件
+
 ```bash
-# 1. 启动中间件
 docker-compose up -d
-
-# 2. 导入数据库
-# 执行 src/main/resources/db/newdp.sql
-
-# 3. 启动后端
-mvn spring-boot run
-
-# 4. 启动前端（nginx）
-# 将 nginx/html 配置为 nginx 静态资源目录，启动 nginx 即可
 ```
 
-| 服务      | 地址                       |
-| --------- | -------------------------- |
-| 后端 API  | http://localhost:8081      |
-| Kafka-UI  | http://localhost:8083      |
+启动服务：
+| 服务 | 端口 | 说明 |
+|------|------|------|
+| MySQL | 3306 | 数据库（自动初始化） |
+| Redis | 6379 | 缓存（密码：123321） |
+| Kafka | 9092 | 消息队列 |
+| Kafka-UI | 8083 | Kafka 管理界面 |
+| Frontend | 3000 | 前端服务 |
 
-## 魔改内容
+### 2. 启动后端
 
-### 1. Kafka 异步消息队列——秒杀下单解耦
+使用 IDEA 运行 `NewDPApplication.java`，或命令行：
 
-原版秒杀在 Redis Lua 原子扣库存后直接同步写 MySQL，DB 一旦瓶颈，整个链路阻塞。
+```bash
+mvn spring-boot:run
+```
+
+后端服务地址：http://localhost:8081
+
+### 3. 访问前端
+
+访问 http://localhost:3000
+
+## 功能特性
+
+### 商户浏览
+- 商户分类展示
+- 按类型筛选商户
+- 商铺详情查看
+
+### 优惠券系统
+- 普通优惠券购买
+- 秒杀优惠券（Redis + Kafka 异步架构）
+
+### 秒杀系统架构
 
 ```
 请求 → Lua 原子扣库存（Redis）
           ↓
    Kafka 异步发送订单
           ↓
-   SeckillOrderConsumer 消费
-          ↓
-   MySQL 写入（Redisson 防重）
+   SeckillOrderConsumer 消费落库
 ```
 
-- 新增 `SeckillOrderConsumer` — `@KafkaListener` 消费 `seckill-order` topic，反序列化后落库，Redisson 分布式锁防止重复下单
-- `VoucherOrderServiceImpl.seckillVoucher` — 扣库存成功后发送订单 JSON 到 Kafka，`whenComplete` 回调记录发送结果
-- `KafkaConfig` — 声明 topic（3 分区），Spring Boot 自动接管消费者工厂配置
-
-### 2. 对账补发——防止消息丢失
-
-`@Scheduled(fixedDelay = 60000)` 每分钟对比 Redis `seckill:order:{voucherId}` 集合与 MySQL `tb_voucher_order` 表，发现缺失订单自动补发 Kafka。
-
-### 3. 滑动窗口限流——Redis ZSet + Lua + AOP
-
-基于 Redis ZSet 实现的滑动窗口限流器，通过自定义注解声明式使用。
-
-| 文件                    | 职责                       |
-| ----------------------- | -------------------------- |
-| `@RateLimiter`          | 注解，配置窗口、限流数、维度 |
-| `RateLimiterAspect`     | AOP 切面，前置拦截执行 Lua   |
-| `limiter.lua`           | 滑动窗口脚本（ZREMRANGEBYSCORE → ZCARD → ZADD） |
-| `RateLimitException`    | 限流异常，全局处理器统一拦截   |
-
-支持三种维度：`METHOD`（全局限流）、`IP`、`USER`。
-
-```java
-@PostMapping("seckill/{id}")
-@RateLimiter(
-    key = "seckill:stock:12",
-    window = 10,      // 10 秒窗口
-    limit = 5,         // 最多 5 次
-    message = "秒杀活动太火爆，请稍后再试"
-)
-public Result seckillVoucher(@PathVariable("id") Long voucherId) { ... }
-```
-
-### 4. Docker 容器化
-
-`docker-compose.yml` 一键启动 MySQL、Redis、Kafka（KRaft 模式，无需 ZooKeeper）、Kafka-UI。
-
-- 单节点副本因子适配：`KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1`，解决 `__consumer_offsets` 创建失败导致消费者无法加入组的问题
-- MySQL 时区：`--default-time-zone=+08:00`，JDBC 侧 `connectionTimeZone=Asia/Shanghai`
-- `@EnableKafka` 显式开启 Kafka 监听器（Spring Boot 3.x 不会自动激活 `@KafkaListener`）
-
-### 5. 时间戳与时区修复
-
-`createTime` / `updateTime` 在代码层显式赋值 `LocalDateTime.now()`，结合 MySQL 容器时区和 JDBC `serverTimezone` + `connectionTimeZone`，确保全链路时间一致。
-
-### 6. 日志隔离
-
-`logback-spring.xml` 将 Kafka 客户端日志独立控制为 INFO 级别，避免业务调试日志被 Kafka 心跳、poll 轮询淹没。
-
-## 原版功能（保留）
-
-- Redis 短信登录 + Token 双拦截器刷新
-- 商铺列表缓存 + 缓存穿透（空值缓存）/ 击穿（互斥锁 + 逻辑过期）
-- Lua 脚本实现秒杀库存扣减 + 一人一单原子性
-- Redisson 可重入分布式锁
-- 滚动分页查询探店笔记
-- 好友关注 / 共同关注、达人探店、点赞排行榜
+### 核心技术点
+- **分布式锁**：Redis SETNX + Lua 安全释放 / Redisson 可重入锁
+- **缓存策略**：空值防穿透、互斥锁防击穿、逻辑过期
+- **滑动窗口限流**：Redis ZSet + Lua + AOP，支持 METHOD/IP/USER 维度
+- **对账补发**：定时任务对比 Redis 与 MySQL，补发缺失订单
+- **ID 生成**：时间戳 + Redis 原子计数器，生成 64 位唯一 ID
 
 ## 项目结构
 
 ```
 newDP/
-├── nginx/                    # 前端静态文件
-│   ├── conf/nginx.conf       #   nginx 配置
-│   └── html/                 #   页面
+├── frontend/                     # Vue 3 前端
+│   ├── src/
+│   │   ├── api/                  # API 接口
+│   │   ├── components/           # 公共组件
+│   │   ├── router/               # 路由配置
+│   │   ├── stores/               # Pinia 状态管理
+│   │   └── views/                # 页面视图
+│   └── vite.config.js            # Vite 配置
 ├── src/main/java/com/newdp/
-│   ├── config/               # 配置（Kafka、Redisson、MVC）
-│   ├── consumer/             # Kafka 消费者
-│   ├── controller/           # 接口层
-│   ├── entity/               # 实体
-│   ├── limiter/              # 限流组件（注解、AOP、异常）
-│   ├── service/              # 业务逻辑
-│   └── utils/                # 工具（缓存、锁、ID 生成）
+│   ├── config/                   # 配置类
+│   ├── consumer/                 # Kafka 消费者
+│   ├── controller/               # REST 控制器
+│   ├── entity/                   # 实体类
+│   ├── limiter/                  # 限流组件
+│   ├── mapper/                   # MyBatis-Plus Mapper
+│   ├── service/                  # 业务逻辑
+│   └── utils/                    # 工具类
 ├── src/main/resources/
-│   ├── db/newdp.sql          # 数据库初始化
-│   ├── seckill.lua           # 秒杀 Lua 脚本
-│   ├── limiter.lua           # 限流 Lua 脚本
-│   ├── application.yml       # 应用配置
-│   └── logback-spring.xml    # 日志配置
-├── docker-compose.yml        # 中间件编排
-└── pom.xml
+│   ├── db/newdp.sql              # 数据库初始化脚本
+│   ├── mapper/                   # MyBatis XML
+│   ├── lua/                      # Lua 脚本
+│   └── application.yml           # 应用配置
+├── docker-compose.yml            # Docker 编排
+└── pom.xml                       # Maven 配置
 ```
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| MYSQL_USERNAME | root | MySQL 用户名 |
+| MYSQL_PASSWORD | 1234 | MySQL 密码 |
+| REDIS_PASSWORD | 123321 | Redis 密码 |
+| KAFKA_BOOTSTRAP_SERVERS | localhost:9092 | Kafka 地址 |
+
+## License
+
+MIT
