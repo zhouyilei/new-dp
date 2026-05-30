@@ -3,6 +3,7 @@ package com.newdp.utils;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -30,7 +31,12 @@ public class RedisIdWorker {
 
         // 2. 生成序列号
         String date = now.format(DateTimeFormatter.ofPattern("yyyy:MM:dd"));
-        Long count = stringRedisTemplate.opsForValue().increment("incr:" + keyPrefix + ":" + date);
+        String key = "incr:" + keyPrefix + ":" + date;
+        Long count = stringRedisTemplate.opsForValue().increment(key);
+        // 首次生成时设置过期时间，避免历史 key 堆积
+        if (count != null && count == 1L) {
+            stringRedisTemplate.expire(key, Duration.ofDays(1));
+        }
 
         // 3. 拼接返回
         return timestamp << COUNT_BITS | count;
