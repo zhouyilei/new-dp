@@ -1,14 +1,18 @@
 package com.newdp.utils;
 
+import cn.hutool.core.lang.UUID;
 import cn.hutool.core.util.BooleanUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -19,18 +23,22 @@ import java.util.function.Function;
 @Slf4j
 public class CacheClient {
 
+    private static final long DEFAULT_LOGICAL_PHYSICAL_TTL_SECONDS = TimeUnit.HOURS.toSeconds(24);
+
+    private static final DefaultRedisScript<Long> UNLOCK_SCRIPT;
+
+    static {
+        UNLOCK_SCRIPT = new DefaultRedisScript<>();
+        UNLOCK_SCRIPT.setLocation(new ClassPathResource("unlock.lua"));
+        UNLOCK_SCRIPT.setResultType(Long.class);
+    }
+
     private static final ExecutorService CACHE_REBUILD_EXECUTOR = new ThreadPoolExecutor(
-            // 核心线程数
             4,
-            // 最大线程数
             10,
-            // 空闲线程存活时间
             60L,
-            // 时间单位
             TimeUnit.SECONDS,
-            // 阻塞队列，容量为 100
             new ArrayBlockingQueue<>(100),
-            // 拒绝策略：由调用线程处理
             new ThreadPoolExecutor.CallerRunsPolicy()
     );
 
@@ -44,44 +52,38 @@ public class CacheClient {
         stringRedisTemplate.opsForValue().set(key, JSONUtil.toJsonStr(value), time, unit);
     }
 
+    /**
+     * 逻辑过期写入，同时设置更长的物理 TTL 作为数据一致性兜底。
+     */
     public void setWithLogicalExpire(String key, Object value, Long time, TimeUnit unit) {
+        long physicalTtlSeconds = Math.max(unit.toSeconds(time) * 2, DEFAULT_LOGICAL_PHYSICAL_TTL_SECONDS);
+        setWithLogicalExpire(key, value, time, unit, physicalTtlSeconds, TimeUnit.SECONDS);
+    }
+
+    public void setWithLogicalExpire(
+            String key, Object value, Long time, TimeUnit unit, Long physicalTime, TimeUnit physicalUnit) {
         RedisData redisData = new RedisData();
         redisData.setData(value);
         redisData.setExpireTime(LocalDateTime.now().plusSeconds(unit.toSeconds(time)));
-        stringRedisTemplate.opsForValue().set(key, JSONUtil.toJsonStr(redisData));
+        stringRedisTemplate.opsForValue().set(key, JSONUtil.toJsonStr(redisData), physicalTime, physicalUnit);
     }
 
     /**
-     * 缓存穿透
-     *
-     * @param keyPrefix
-     * @param id
-     * @param type
-     * @param dbFallback
-     * @param time
-     * @param unit
-     * @param <R>
-     * @param <ID>
-     * @return
+     * 空值缓存解决缓存穿透
      */
     public <R, ID> R queryWithPassThrough(
             String keyPrefix, ID id, Class<R> type, Function<ID, R> dbFallback, Long time, TimeUnit unit) {
         String key = keyPrefix + id;
         String json = stringRedisTemplate.opsForValue().get(key);
         if (StrUtil.isNotBlank(json)) {
-            log.info("命中");
             return JSONUtil.toBean(json, type);
         }
-        // 命中空值
         if (json != null) {
-            log.info("命中空值");
             return null;
         }
-        // 不存在，查数据库
         R r = dbFallback.apply(id);
         if (r == null) {
-            log.info("数据库中不存在，添加空值");
-            stringRedisTemplate.opsForValue().set(key, "", time, unit);
+            stringRedisTemplate.opsForValue().set(key, "", RedisConstants.CACHE_NULL_TTL, TimeUnit.MINUTES);
             return null;
         }
         this.set(key, r, time, unit);
@@ -89,117 +91,112 @@ public class CacheClient {
     }
 
     /**
-     * 互斥锁解决缓存击穿
-     *
-     * @param keyPrefix
-     * @param id
-     * @param type
-     * @param dbFallback
-     * @param time
-     * @param unit
-     * @param <R>
-     * @param <ID>
-     * @return
+     * 互斥锁解决缓存击穿（基于 unlock.lua 安全释放）
      */
     public <R, ID> R queryWithMutex(
             String keyPrefix, ID id, Class<R> type, Function<ID, R> dbFallback, Long time, TimeUnit unit) {
-        R r = null;
+        R r;
         String key = keyPrefix + id;
         String json = stringRedisTemplate.opsForValue().get(key);
         if (StrUtil.isNotBlank(json)) {
-            log.info("命中");
             return JSONUtil.toBean(json, type);
         }
         if (json != null) {
-            log.info("命中空值");
             return null;
         }
         String lockKey = RedisConstants.LOCK_SHOP_KEY + id;
+        String lockToken = UUID.fastUUID().toString(true);
+        boolean locked = false;
         try {
-            boolean isLock = tryLock(lockKey);
-            if (!isLock) {
+            locked = tryLock(lockKey, lockToken);
+            if (!locked) {
                 Thread.sleep(50);
                 return queryWithMutex(keyPrefix, id, type, dbFallback, time, unit);
             }
-            // double check
             json = stringRedisTemplate.opsForValue().get(key);
             if (StrUtil.isNotBlank(json)) {
-                log.info("命中");
                 return JSONUtil.toBean(json, type);
             }
-
             r = dbFallback.apply(id);
-            // Thread.sleep(200);
             if (r == null) {
-                log.info("数据库中不存在，添加空值");
-                stringRedisTemplate.opsForValue().set(key, "", time, unit);
+                stringRedisTemplate.opsForValue().set(key, "", RedisConstants.CACHE_NULL_TTL, TimeUnit.MINUTES);
                 return null;
             }
             this.set(key, r, time, unit);
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             throw new RuntimeException(e);
         } finally {
-            unLock(lockKey);
+            if (locked) {
+                unLock(lockKey, lockToken);
+            }
         }
         return r;
     }
 
     /**
-     * 逻辑过期解决缓存击穿
-     *
-     * @param keyPrefix
-     * @param id
-     * @param type
-     * @param dbFallback
-     * @param time
-     * @param unit
-     * @param <R>
-     * @param <ID>
-     * @return
+     * 逻辑过期 + 互斥锁（unlock.lua 校验持有者）+ double check 解决热点 Key 缓存击穿
      */
     public <R, ID> R queryWithLogicalExpire(
             String keyPrefix, ID id, Class<R> type, Function<ID, R> dbFallback, Long time, TimeUnit unit) {
         String key = keyPrefix + id;
         String json = stringRedisTemplate.opsForValue().get(key);
-        log.info("queryWithLogicalExpire key={}, json={}", key, json);
         if (StrUtil.isBlank(json)) {
             log.warn("缓存为空, key={}", key);
             return null;
         }
         RedisData redisData = JSONUtil.toBean(json, RedisData.class);
-        log.info("redisData expireTime={}, data={}", redisData.getExpireTime(), redisData.getData());
         R r = JSONUtil.toBean((JSONObject) redisData.getData(), type);
         LocalDateTime expireTime = redisData.getExpireTime();
         if (expireTime != null && expireTime.isAfter(LocalDateTime.now())) {
-            // 未过期
             return r;
         }
-        // 已过期
-        String lockKey = RedisConstants.LOCK_SHOP_KEY + id;
-        boolean isLock = tryLock(lockKey);
-        if (isLock) {
-            // TODO 对redis进行double check
-            CACHE_REBUILD_EXECUTOR.submit(() -> {
-                try {
-                    R r1 = dbFallback.apply(id);
-                    this.setWithLogicalExpire(key, r1, time, unit);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                } finally {
-                    unLock(lockKey);
-                }
-            });
 
+        String lockKey = RedisConstants.LOCK_SHOP_KEY + id;
+        String lockToken = UUID.fastUUID().toString(true);
+        boolean isLock = tryLock(lockKey, lockToken);
+        if (isLock) {
+            boolean submitted = false;
+            try {
+                // Double check：防止获取锁前已有其他线程完成重建
+                String latestJson = stringRedisTemplate.opsForValue().get(key);
+                if (StrUtil.isNotBlank(latestJson)) {
+                    RedisData latestData = JSONUtil.toBean(latestJson, RedisData.class);
+                    if (latestData.getExpireTime() != null && latestData.getExpireTime().isAfter(LocalDateTime.now())) {
+                        return JSONUtil.toBean((JSONObject) latestData.getData(), type);
+                    }
+                }
+                CACHE_REBUILD_EXECUTOR.submit(() -> {
+                    try {
+                        R fresh = dbFallback.apply(id);
+                        if (fresh != null) {
+                            this.setWithLogicalExpire(key, fresh, time, unit);
+                        } else {
+                            stringRedisTemplate.delete(key);
+                        }
+                    } catch (Exception e) {
+                        log.error("异步重建缓存失败, key={}", key, e);
+                    } finally {
+                        unLock(lockKey, lockToken);
+                    }
+                });
+                submitted = true;
+            } finally {
+                if (!submitted) {
+                    unLock(lockKey, lockToken);
+                }
+            }
         }
         return r;
     }
 
-    private boolean tryLock(String key) {
-        Boolean flag = stringRedisTemplate.opsForValue().setIfAbsent(key, "1", 10, TimeUnit.SECONDS);
+    private boolean tryLock(String key, String lockToken) {
+        Boolean flag = stringRedisTemplate.opsForValue()
+                .setIfAbsent(key, lockToken, RedisConstants.LOCK_SHOP_TTL, TimeUnit.SECONDS);
         return BooleanUtil.isTrue(flag);
     }
 
-    private void unLock(String key) {
-        stringRedisTemplate.delete(key);
+    private void unLock(String key, String lockToken) {
+        stringRedisTemplate.execute(UNLOCK_SCRIPT, Collections.singletonList(key), lockToken);
     }
 }

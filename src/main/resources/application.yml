@@ -5,7 +5,7 @@ spring:
     name: newDP
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/newdp?useSSL=false&serverTimezone=Asia/Shanghai&connectionTimeZone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/newdp?useSSL=false&serverTimezone=Asia/Shanghai&connectionTimeZone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: ${MYSQL_USERNAME:root}
     password: ${MYSQL_PASSWORD:1234}
   data:
@@ -22,7 +22,7 @@ spring:
   jackson:
     default-property-inclusion: non_null # JSON处理时忽略非空字段
   kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092,localhost:9093,localhost:9094}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -32,10 +32,15 @@ spring:
       group-id: seckill-order-group
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      enable-auto-commit: true
+      enable-auto-commit: false
       auto-offset-reset: earliest
+    listener:
+      ack-mode: manual_immediate
 mybatis-plus:
   type-aliases-package: com.newdp.entity # 别名扫描包
 logging:
   level:
     com.newdp: debug
+newdp:
+  order:
+    unpaid-timeout-minutes: ${ORDER_UNPAID_TIMEOUT_MINUTES:15}

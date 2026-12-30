@@ -1,7 +1,9 @@
 package com.newdp.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.newdp.config.KafkaConfig;
 import com.newdp.dto.Result;
 import com.newdp.entity.Shop;
 import com.newdp.mapper.ShopMapper;
@@ -18,8 +20,11 @@ import org.springframework.data.geo.GeoResults;
 import org.springframework.data.redis.connection.RedisGeoCommands;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.domain.geo.GeoReference;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -29,8 +34,6 @@ import java.util.concurrent.*;
  * 服务实现类
  * </p>
  *
- * @author 虎哥
- * @since 2021-12-22
  */
 @Service
 @Slf4j
@@ -41,6 +44,9 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
 
     @Resource
     private CacheClient cacheClient;
+
+    @Resource
+    private KafkaTemplate<String, String> kafkaTemplate;
 
     @Override
     public Result queryById(Long id) {
@@ -61,15 +67,48 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Result update(Shop shop) {
         Long id = shop.getId();
         if (id == null) {
             return Result.fail("店铺id不能为空");
         }
+        // 1. 先更新数据库
         updateById(shop);
-        stringRedisTemplate.delete(RedisConstants.CACHE_SHOP_KEY + id);
+        // 2. 事务提交后删除缓存；若删除失败则投递 Kafka 异步补偿重试（并由物理 TTL 兜底）
+        String cacheKey = RedisConstants.CACHE_SHOP_KEY + id;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    deleteCacheWithCompensation(cacheKey);
+                }
+            });
+        } else {
+            deleteCacheWithCompensation(cacheKey);
+        }
         return Result.ok();
+    }
+
+    private void deleteCacheWithCompensation(String cacheKey) {
+        try {
+            stringRedisTemplate.delete(cacheKey);
+        } catch (Exception e) {
+            log.warn("删除商铺缓存失败，投递 Kafka 补偿重试: key={}", cacheKey, e);
+            Map<String, Object> event = new HashMap<>();
+            event.put("key", cacheKey);
+            event.put("retryCount", 0);
+            event.put("timestamp", System.currentTimeMillis());
+            kafkaTemplate.send(KafkaConfig.CACHE_DELETE_RETRY_TOPIC, cacheKey, JSONUtil.toJsonStr(event))
+                    .whenComplete((sendResult, ex) -> {
+                        if (ex == null) {
+                            log.info("缓存删除补偿消息发送成功: key={}, offset={}",
+                                    cacheKey, sendResult.getRecordMetadata().offset());
+                        } else {
+                            log.error("缓存删除补偿消息发送失败（将由 TTL 兜底）: key={}", cacheKey, ex);
+                        }
+                    });
+        }
     }
 
     @Override
