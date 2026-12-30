@@ -1,0 +1,60 @@
+:root {
+  /* Palette — Warm Editorial Alabaster & Vermilion */
+  --bg-canvas: #faf7f2;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f3eee6;
+  --bg-muted: #ebe4d9;
+  --bg-ink: #1c1917;
+
+  --text-primary: #1c1917;
+  --text-secondary: #5c554d;
+  --text-muted: #8c8379;
+  --text-inverse: #ffffff;
+
+  --border-light: #ece6dc;
+  --border-default: #ddd5c9;
+  --border-strong: #c7bdb0;
+
+  /* Brand Accent — Vermilion Persimmon */
+  --brand: #e04f33;
+  --brand-hover: #c63e24;
+  --brand-active: #aa321b;
+  --brand-soft: #fdf1ed;
+  --brand-border: #f5c9bc;
+
+  /* Semantic Accents */
+  --jade: #167a65;
+  --jade-soft: #ebf6f3;
+  --jade-border: #bde0d7;
+
+  --amber: #c97f10;
+  --amber-soft: #fdf5e6;
+  --amber-border: #f0d7a7;
+
+  --crimson: #c22e3e;
+  --crimson-soft: #fcedef;
+
+  /* Typography */
+  --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+  /* Radii */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  /* Shadows — warm tinted */
+  --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --shadow-sm: 0 4px 12px rgba(28, 25, 23, 0.05), 0 1px 2px rgba(28, 25, 23, 0.03);
+  --shadow-md: 0 12px 30px rgba(28, 25, 23, 0.08), 0 2px 6px rgba(28, 25, 23, 0.04);
+  --shadow-lg: 0 22px 48px rgba(28, 25, 23, 0.12), 0 4px 12px rgba(28, 25, 23, 0.05);
+  --shadow-brand: 0 8px 22px rgba(224, 79, 51, 0.28);
+
+  /* Layout */
+  --container-max: 1240px;
+  --header-height: 70px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
